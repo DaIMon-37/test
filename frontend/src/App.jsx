@@ -10,6 +10,7 @@ import Landing from "./pages/Landing";
 import ViewingScreen from "./pages/ViewingScreen";
 import ViewingScreenChat from "./pages/ViewingScreenChat";
 import JoinParty from "./pages/JoinParty";
+import AutoJoinRoom from "./pages/AutoJoinRoom";
 import CreateParty from "./pages/CreateParty";
 import PublicRooms from "./pages/PublicRooms";
 import Premium from "./pages/Premium";
@@ -36,6 +37,7 @@ function AppRoutes() {
       <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
       <Route path="/create" element={<ProtectedRoute><CreateParty /></ProtectedRoute>} />
       <Route path="/join" element={<JoinParty />} />
+      <Route path="/join/:partyCode" element={<AutoJoinRoom />} />
       {/* Important: /watch/chat must come before /watch/:roomCode */}
       <Route path="/watch/chat" element={<ProtectedRoute><ViewingScreenChat /></ProtectedRoute>} />
       <Route path="/watch/:roomCode/chat" element={<ProtectedRoute><ViewingScreenChat /></ProtectedRoute>} />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Mic, MicOff, Video, VideoOff, Globe, Lock, Shield, Copy, Check, Crown, UserX } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useRoom } from '../context/RoomContext';
 import { partyAPI } from '../services/api';
 import Swal from 'sweetalert2';
 
@@ -70,7 +71,8 @@ export const InvitePanel = ({ partyCode }) => {
 
 // ─── User List Panel ──────────────────────────────────────────────────────────
 export const UserListPanel = () => {
-  const { onlineUsers, user, currentHostId, typingUsers, transferHost, kickUser, banUser, muteUser, unmuteUser, promoteModeratorAction, removeModeratorAction } = useApp();
+  const { user } = useApp();
+  const { onlineUsers, currentHostId, typingUsers, transferHost, kickUser, banUser, muteUser, unmuteUser, promoteModeratorAction, removeModeratorAction } = useRoom();
   const isHost = user?.id === currentHostId;
 
   const confirm = (title, text, color, cb) =>
@@ -129,11 +131,12 @@ export const UserListPanel = () => {
 
 // ─── Room Settings Panel ──────────────────────────────────────────────────────
 export const RoomSettingsPanel = ({ partyCode }) => {
-  const { party, roomLocked, toggleRoomLock, user, currentHostId } = useApp();
-  const [roomName, setRoomName] = useState(party?.title || 'My Watch Party');
-  const [description, setDescription] = useState(party?.description || '');
-  const [language, setLanguage] = useState(party?.language || 'English');
-  const [privacy, setPrivacy] = useState(party?.privacy || 'public');
+  const { user } = useApp();
+  const { roomLocked, toggleRoomLock, currentHostId } = useRoom();
+  const [roomName, setRoomName] = useState('My Watch Party');
+  const [description, setDescription] = useState('');
+  const [language, setLanguage] = useState('English');
+  const [privacy, setPrivacy] = useState('public');
   const [chatEnabled, setChatEnabled] = useState(true);
   const [allowLinks, setAllowLinks] = useState(true);
   const [playbackPerm, setPlaybackPerm] = useState('host');
