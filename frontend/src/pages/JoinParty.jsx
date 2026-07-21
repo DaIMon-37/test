@@ -8,12 +8,11 @@ import Swal from 'sweetalert2';
 const JoinParty = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { joinParty, token, setCurrentVideo } = useApp();
+  const { token } = useApp();
   const [activeTab, setActiveTab] = useState('code');
   const [partyLink, setPartyLink] = useState('');
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const [isJoining, setIsJoining] = useState(false);
-  const [joinProgress, setJoinProgress] = useState(0);
   const inputRefs = useRef([]);
 
   // Pre-fill code from URL param
@@ -48,25 +47,8 @@ const JoinParty = () => {
   };
 
   const startJoining = (partyData) => {
-    if (partyData.video_url) setCurrentVideo(partyData.video_url);
-    joinParty({
-      id: partyData.id,
-      code: partyData.code,
-      title: partyData.title,
-      hostId: partyData.host_id
-    });
-    setIsJoining(true);
-    setJoinProgress(0);
-    const interval = setInterval(() => {
-      setJoinProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setTimeout(() => navigate(`/watch/${partyData.code}/chat`), 300);
-          return 100;
-        }
-        return prev + 10;
-      });
-    }, 150);
+    // Navigate directly to watch page - RoomContext will handle joining via socket
+    navigate(`/watch/${partyData.code}/chat`);
   };
 
   const handleSubmit = async (e) => {
@@ -105,45 +87,7 @@ const JoinParty = () => {
     }
   };
 
-  if (isJoining) {
-    return (
-      <div className="min-h-screen bg-[#05060f] text-white flex flex-col items-center justify-center relative overflow-hidden">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-indigo-600/20 blur-[120px] rounded-full"></div>
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-600/15 blur-[120px] rounded-full"></div>
-        <div className="relative z-10 mb-6">
-          <div className="w-20 h-20 bg-gradient-to-br from-indigo-600 to-purple-700 rounded-full flex items-center justify-center shadow-lg shadow-indigo-600/30 border border-indigo-500/30">
-            <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-            </svg>
-          </div>
-        </div>
-        <div className="relative z-10 text-xl font-bold tracking-wider mb-6">COVIEW</div>
-        <div className="relative z-10 w-full max-w-md bg-[#0d0e24]/80 backdrop-blur-xl border border-[#252648] rounded-2xl p-8 shadow-2xl">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-white mb-2">Joining Party...</h1>
-            <p className="text-sm text-indigo-400">Connecting to your watch session</p>
-          </div>
-          <div className="space-y-6">
-            <div className="flex gap-2 justify-center">
-              {code.map((digit, index) => (
-                <div key={index} className="w-12 h-12 bg-[#0a0b1e] border border-[#252648] rounded-lg flex items-center justify-center text-lg font-bold text-white">{digit || '•'}</div>
-              ))}
-            </div>
-            <div className="relative">
-              <div className="flex justify-between text-xs mb-2">
-                <span className="text-indigo-400 font-semibold">JOINING SESSION...</span>
-                <span className="text-gray-500 font-semibold">{joinProgress}%</span>
-              </div>
-              <div className="w-full h-1 bg-[#0a0b1e] rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-300" style={{ width: `${joinProgress}%` }}></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+
 
   return (
     <div className="min-h-screen bg-[#05060f] text-white flex flex-col items-center justify-center relative overflow-hidden">

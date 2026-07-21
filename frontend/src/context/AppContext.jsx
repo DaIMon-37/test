@@ -9,19 +9,7 @@ export const AppProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem("coview_token"));
   const [isGuest, setIsGuest] = useState(() => localStorage.getItem("coview_is_guest") === "true");
   const [sessionRestored, setSessionRestored] = useState(false);
-  const [party, setParty] = useState(() => { try { return JSON.parse(localStorage.getItem("coview_party")); } catch { return null; } });
-  const [chatMessages, setChatMessages] = useState([]);
-  const [onlineUsers, setOnlineUsers] = useState([]);
-  const [typingUsers, setTypingUsers] = useState([]);
-  const [currentHostId, setCurrentHostId] = useState(null);
-  const [roomLocked, setRoomLocked] = useState(false);
   const [notifications, setNotifications] = useState([]);
-  const [currentVideo, setCurrentVideo] = useState("https://www.youtube.com/embed/zSWdZVtXT7E");
-  const [queue, setQueue] = useState([
-    { id: 1, title: "Interstellar: Director's Cut", genre: "Sci-Fi", status: "Next up", duration: "2:18:00", url: "https://www.youtube.com/embed/zSWdZVtXT7E", color: "from-blue-900/40 to-indigo-900/40" },
-    { id: 2, title: "Inception", genre: "Thriller", status: "In queue", duration: "2:28:00", url: "https://www.youtube.com/embed/YoHD9XEInc0", color: "from-purple-900/40 to-pink-900/40" },
-    { id: 3, title: "Blade Runner 2049", genre: "Action", status: "In queue", duration: "2:44:00", url: "https://www.youtube.com/embed/gCcx85zbxz4", color: "from-orange-900/40 to-red-900/40" },
-  ]);
   const [moodPlaylists] = useState({
     popular: [
       { id: 1, title: "Top Movies 2024", url: "https://www.youtube.com/embed/dQw4w9WgXcQ", thumbnail: "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=400" },
@@ -83,90 +71,8 @@ export const AppProvider = ({ children }) => {
     const sock = connectSocket(token);
 
     const handlers = {
-      "online-users": (users) => setOnlineUsers(users),
-      "typing-users": (users) => setTypingUsers(users),
-      "host-changed": ({ hostId }) => setCurrentHostId(hostId),
-      "room-locked": ({ locked }) => setRoomLocked(locked),
-      "moderator-assigned": ({ userId, username }) => {
-        pushNotification(`${username || "A user"} is now a moderator`);
-        setOnlineUsers(prev => prev.map(u => u.id === userId ? { ...u, isModerator: true } : u));
-      },
-
-      "moderator-removed": ({ userId }) => {
-        setOnlineUsers(prev => prev.map(u => u.id === userId ? { ...u, isModerator: false } : u));
-      },
-
-      "muted": ({ message }) => {
-        pushNotification(message || "You have been muted");
-      },
-
-      "unmuted": () => {
-        pushNotification("You have been unmuted");
-      },
-
-      "video-speed-changed": ({ speed }) => {
-        // Consumers can listen via socket directly if needed
-      },
-
       "notification": ({ message }) => pushNotification(message),
-
-      "room-state": ({ users, hostId, video, playlist, locked }) => {
-        if (users) setOnlineUsers(users);
-        if (hostId) setCurrentHostId(hostId);
-        if (video?.url) setCurrentVideo(video.url);
-        if (playlist) setQueue(playlist.length > 0 ? playlist : queue);
-        if (locked !== undefined) setRoomLocked(locked);
-      },
-
-      "video-loaded": (state) => {
-        if (state?.url) setCurrentVideo(state.url);
-      },
-
-      "playlist-updated": ({ playlist }) => {
-        if (playlist) setQueue(playlist);
-      },
-
-      "receive-message": (msg) => {
-        setChatMessages((prev) => {
-          if (prev.find((m) => m.id === msg.id)) return prev;
-          return [...prev, {
-            id: msg.id, user: msg.username,
-            avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${msg.username}`,
-            message: msg.message,
-            timestamp: new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            color: "text-indigo-400",
-          }];
-        });
-      },
-
-      "user-joined": ({ username }) => {
-        setChatMessages((prev) => [...prev, {
-          id: `sys-join-${Date.now()}`, user: "System", avatar: null,
-          message: `${username} joined the party 🎉`,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          color: "text-green-400", isSystem: true,
-        }]);
-      },
-
-      "user-left": ({ username }) => {
-        setChatMessages((prev) => [...prev, {
-          id: `sys-left-${Date.now()}`, user: "System", avatar: null,
-          message: `${username} left the party`,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          color: "text-red-400", isSystem: true,
-        }]);
-      },
-
-      "kicked": ({ message }) => {
-        pushNotification("You were removed from the room");
-        setParty(null);
-        localStorage.removeItem("coview_party");
-        window.location.href = "/";
-      },
-
-      "join-error": ({ message }) => {
-        pushNotification(message);
-      },
+      "error": ({ message }) => pushNotification(message || "An error occurred"),
     };
 
     Object.entries(handlers).forEach(([event, handler]) => sock.on(event, handler));
@@ -177,11 +83,6 @@ export const AppProvider = ({ children }) => {
     if (user) localStorage.setItem("coview_user", JSON.stringify(user));
     else localStorage.removeItem("coview_user");
   }, [user]);
-
-  useEffect(() => {
-    if (party) localStorage.setItem("coview_party", JSON.stringify(party));
-    else localStorage.removeItem("coview_party");
-  }, [party]);
 
   const login = useCallback(async (credentials) => {
     if (credentials.skipAPI) {
@@ -215,14 +116,11 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   const logout = useCallback(() => {
-    const sock = getSocket();
-    if (sock && party?.code) sock.emit("leave-party", { partyCode: party.code });
     disconnectSocket();
-    setUser(null); setToken(null); setIsGuest(false); setParty(null);
-    setChatMessages([]); setOnlineUsers([]); setCurrentHostId(null);
+    setUser(null); setToken(null); setIsGuest(false);
     localStorage.removeItem("coview_token"); localStorage.removeItem("coview_user");
-    localStorage.removeItem("coview_party"); localStorage.removeItem("coview_is_guest");
-  }, [party]);
+    localStorage.removeItem("coview_is_guest");
+  }, []);
 
   const loginAsGuest = useCallback(() => {
     const guestName = `Guest_${Math.floor(Math.random() * 10000)}`;
@@ -231,146 +129,7 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem("coview_is_guest", "true");
   }, []);
 
-  const emitJoinParty = useCallback((code) => {
-    const sock = getSocket();
-    if (!sock) return;
-    if (sock.connected) sock.emit("join-party", { partyCode: code });
-    else sock.once("connect", () => sock.emit("join-party", { partyCode: code }));
-  }, []);
 
-  const joinParty = useCallback((partyData) => {
-    setParty(partyData); setChatMessages([]);
-    if (partyData.code) emitJoinParty(partyData.code);
-  }, [emitJoinParty]);
-
-  const createParty = useCallback((partyData) => {
-    setParty(partyData); setChatMessages([]);
-    if (partyData.code) emitJoinParty(partyData.code);
-    return partyData.code;
-  }, [emitJoinParty]);
-
-  const sendMessage = useCallback((message) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code && !isGuest) {
-      sock.emit("send-message", { partyCode: party.code, message });
-    } else {
-      setChatMessages((prev) => [...prev, {
-        id: `local-${Date.now()}`, user: user?.name || "Guest",
-        avatar: user?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=Guest`,
-        message, timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        color: "text-gray-400",
-      }]);
-    }
-  }, [party, isGuest, user]);
-
-  const sendTyping = useCallback((isTyping) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) {
-      sock.emit(isTyping ? "typing-start" : "typing-stop", { partyCode: party.code });
-    }
-  }, [party]);
-
-  const transferHost = useCallback((newHostId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) {
-      sock.emit("transfer-host", { partyCode: party.code, newHostId });
-    }
-  }, [party]);
-
-  const kickUser = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("kick-user", { partyCode: party.code, userId });
-  }, [party]);
-
-  const banUser = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("ban-user", { partyCode: party.code, userId });
-  }, [party]);
-
-  const muteUser = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("mute-user", { partyCode: party.code, userId });
-  }, [party]);
-
-  const unmuteUser = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("unmute-user", { partyCode: party.code, userId });
-  }, [party]);
-
-  const promoteModeratorAction = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("promote-moderator", { partyCode: party.code, userId });
-  }, [party]);
-
-  const removeModeratorAction = useCallback((userId) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("remove-moderator", { partyCode: party.code, userId });
-  }, [party]);
-
-  const toggleRoomLock = useCallback(() => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("toggle-lock", { partyCode: party.code });
-  }, [party]);
-
-  const syncPlaylist = useCallback((newQueue) => {
-    setQueue(newQueue);
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("playlist-update", { partyCode: party.code, playlist: newQueue });
-  }, [party]);
-
-  const addToQueue = useCallback((video) => {
-    setQueue((prev) => {
-      const updated = [...prev, video];
-      const sock = getSocket();
-      if (sock?.connected && party?.code) sock.emit("playlist-add", { partyCode: party.code, video });
-      return updated;
-    });
-  }, [party]);
-
-  const removeFromQueue = useCallback((videoId) => {
-    setQueue((prev) => {
-      const updated = prev.filter((v) => v.id !== videoId);
-      const sock = getSocket();
-      if (sock?.connected && party?.code) sock.emit("playlist-remove", { partyCode: party.code, videoId });
-      return updated;
-    });
-  }, [party]);
-
-  const clearPlaylist = useCallback(() => {
-    setQueue([]);
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("playlist-clear", { partyCode: party.code });
-  }, [party]);
-
-  const shufflePlaylist = useCallback(() => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("playlist-shuffle", { partyCode: party.code });
-  }, [party]);
-
-  const videoStop = useCallback(() => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("video-stop", { partyCode: party.code });
-  }, [party]);
-
-  const videoSpeed = useCallback((speed) => {
-    const sock = getSocket();
-    if (sock?.connected && party?.code) sock.emit("video-speed", { partyCode: party.code, speed });
-  }, [party]);
-
-  const clearChatMessages = useCallback(() => setChatMessages([]), []);
-
-  const loadChatHistory = useCallback((messages) => {
-    if (!messages || messages.length === 0) return;
-    const formatted = messages.map((m) => ({
-      id: m.id,
-      user: m.users?.username || m.username || "Unknown",
-      avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${m.users?.username || "User"}`,
-      message: m.message,
-      timestamp: new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      color: "text-indigo-400",
-    }));
-    setChatMessages(formatted);
-  }, []);
 
   const updateUserProfile = useCallback((updates) => {
     if (isGuest) return false;
@@ -378,28 +137,13 @@ export const AppProvider = ({ children }) => {
     return true;
   }, [isGuest]);
 
-  const validateAccessCode = useCallback(() => true, []);
-  const getPartyByCode = useCallback(() => null, []);
-  const [invalidCodeAttempts, setInvalidCodeAttempts] = useState(0);
-  const incrementInvalidCodeAttempts = useCallback(() => setInvalidCodeAttempts((p) => p + 1), []);
-  const resetInvalidCodeAttempts = useCallback(() => setInvalidCodeAttempts(0), []);
-
   return (
     <AppContext.Provider value={{
       user, token, isGuest, sessionRestored,
       login, register, logout, loginAsGuest,
-      party, joinParty, createParty,
-      chatMessages, sendMessage, sendTyping, clearChatMessages, loadChatHistory,
-      onlineUsers, typingUsers, currentHostId,
-      roomLocked, toggleRoomLock,
-      notifications,
-      transferHost, kickUser, banUser, muteUser, unmuteUser, promoteModeratorAction, removeModeratorAction,
-      queue, setQueue, syncPlaylist, addToQueue, removeFromQueue, clearPlaylist, shufflePlaylist,
-      currentVideo, setCurrentVideo, videoStop, videoSpeed,
+      notifications, pushNotification,
       moodPlaylists,
       updateUserProfile,
-      validateAccessCode, getPartyByCode,
-      invalidCodeAttempts, incrementInvalidCodeAttempts, resetInvalidCodeAttempts,
     }}>
       {children}
     </AppContext.Provider>

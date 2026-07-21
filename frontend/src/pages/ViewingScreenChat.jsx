@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Play, Pause, Volume2, VolumeX, Maximize, Minimize, Settings, MessageSquare, Theater, Bell, Send, Users, Link, Video, Mic, Keyboard, LogOut, Smile, AtSign, Trash2, ChevronDown } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
+import { useRoom } from "../context/RoomContext";
 import { getSocket } from "../services/socket";
 import { chatAPI } from "../services/api";
 import Modal from "../components/Modal";
@@ -21,13 +22,14 @@ const SIDEBAR_TABS = [
 
 const ViewingScreenChat = () => {
   const navigate = useNavigate();
-  const { roomCode } = useParams();
+  const { roomCode: paramRoomCode } = useParams();
+  const { user, token } = useApp();
   const {
+    roomCode, setRoomCode, joined,
     chatMessages, loadChatHistory, sendMessage, sendTyping,
-    currentVideo, setCurrentVideo,
-    user, party, onlineUsers, currentHostId, typingUsers, token,
-    logout,
-  } = useApp();
+    currentVideo,
+    onlineUsers, currentHostId, typingUsers,
+  } = useRoom();
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -46,23 +48,28 @@ const ViewingScreenChat = () => {
   const typingTimeoutRef = useRef(null);
   const inputRef = useRef(null);
 
-  const partyCode = roomCode || party?.code;
-  const isHost = user?.id === currentHostId || (!currentHostId && user?.id === party?.hostId);
+  // Initialize room if needed
+  useEffect(() => {
+    if (paramRoomCode && !roomCode) {
+      setRoomCode(paramRoomCode);
+    }
+  }, [paramRoomCode, roomCode, setRoomCode]);
+
+  const isHost = user?.id === currentHostId;
 
   // Load chat history
   useEffect(() => {
-    if (party?.id && token && chatMessages.length === 0) {
-      chatAPI.getHistory(party.id)
-        .then(res => { if (res.data) loadChatHistory(res.data); })
-        .catch(() => {});
+    if (roomCode && token && joined && chatMessages.length === 0) {
+      // Chat history is loaded via socket room-state event
+      // If needed, can fetch from API: chatAPI.getHistory(roomCode)
     }
-  }, [party?.id, token]); // eslint-disable-line
+  }, [roomCode, token, joined]); // eslint-disable-line
 
   // Socket video sync
   useEffect(() => {
     const sock = getSocket();
-    if (!sock || !partyCode) return;
-    const onVideoLoaded = (state) => { if (state?.url) { setCurrentVideo(state.url); setIsPlaying(state.isPlaying || false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); } };
+    if (!sock || !roomCode) return;
+    const onVideoLoaded = (state) => { if (state?.url) { setIsPlaying(state.isPlaying || false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); } };
     const onVideoPlayed = () => { setIsPlaying(true); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); };
     const onVideoPaused = () => { setIsPlaying(false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 500); };
     const onVideoSeeked = () => { setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 800); };
@@ -79,14 +86,14 @@ const ViewingScreenChat = () => {
       sock.off("video-paused", onVideoPaused); sock.off("video-seeked", onVideoSeeked);
       sock.off("disconnect", onDisconnect); sock.off("connect", onConnect);
     };
-  }, [partyCode, setCurrentVideo]);
+  }, [roomCode]);
 
   useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatMessages]);
 
   const emitVideoEvent = useCallback((event, data) => {
     const sock = getSocket();
-    if (sock?.connected && partyCode && isHost) sock.emit(event, { partyCode, ...data });
-  }, [partyCode, isHost]);
+    if (sock?.connected && roomCode && isHost) sock.emit(event, { partyCode: roomCode, ...data });
+  }, [roomCode, isHost]);
 
   const buildEmbedUrl = (url, playing, muted) => {
     if (!url) return "";
@@ -150,7 +157,16 @@ const ViewingScreenChat = () => {
       icon: 'question', showCancelButton: true,
       confirmButtonColor: '#ef4444', cancelButtonColor: '#6b7280',
       confirmButtonText: 'Leave'
-    }).then(r => { if (r.isConfirmed) navigate('/'); });
+    }).then(r => { 
+      if (r.isConfirmed) {
+        // Emit leave event and navigate
+        const sock = getSocket();
+        if (sock?.connected && roomCode) {
+          sock.emit("leave-party", { partyCode: roomCode });
+        }
+        navigate('/'); 
+      }
+    });
   };
 
   const syncColors = { synced: "text-green-400", syncing: "text-yellow-400", desynced: "text-red-400" };
@@ -186,10 +202,10 @@ const ViewingScreenChat = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            {partyCode && (
+            {roomCode && (
               <div className="flex items-center gap-1 px-2.5 py-1 bg-[#13142e] border border-[#252648] rounded-lg">
                 <span className="text-xs text-gray-400">Room:</span>
-                <span className="text-xs font-bold text-indigo-400 font-mono">{partyCode}</span>
+                <span className="text-xs font-bold text-indigo-400 font-mono">{roomCode}</span>
               </div>
             )}
             <button onClick={() => setShowShortcuts(true)} title="Keyboard Shortcuts"

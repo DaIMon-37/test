@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AppProvider, useApp } from "./context/AppContext";
+import { RoomProvider } from "./context/RoomContext";
 import Signup from "./pages/Signup";
 import Login from "./pages/Login";
 import GuestProfile from "./pages/GuestProfile";
@@ -17,7 +18,7 @@ import History from "./pages/History";
 const ProtectedRoute = ({ children }) => {
   const { user, sessionRestored } = useApp();
   const location = useLocation();
-  if (!sessionRestored) return null;
+  if (!sessionRestored) return <div className="flex items-center justify-center h-screen"><div className="text-gray-400">Loading...</div></div>;
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   return children;
 };
@@ -47,9 +48,11 @@ function AppRoutes() {
 function App() {
   return (
     <AppProvider>
-      <Router>
-        <AppRoutes />
-      </Router>
+      <RoomProvider>
+        <Router>
+          <AppRoutes />
+        </Router>
+      </RoomProvider>
     </AppProvider>
   );
 }

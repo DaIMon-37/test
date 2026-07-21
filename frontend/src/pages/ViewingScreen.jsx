@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Play, Pause, Volume2, VolumeX, Maximize, Settings, MessageSquare, Theater, Bell, Plus, Film, TrendingUp, X, Heart, Sword, Coffee } from "lucide-react";
 import { useApp } from "../context/AppContext";
+import { useRoom } from "../context/RoomContext";
 import { getSocket } from "../services/socket";
 import Modal from "../components/Modal";
 import NotificationToast from "../components/NotificationToast";
@@ -10,13 +11,15 @@ import Swal from "sweetalert2";
 
 const ViewingScreen = () => {
   const navigate = useNavigate();
-  const { roomCode } = useParams();
+  const { roomCode: paramRoomCode } = useParams();
+  const { user, moodPlaylists } = useApp();
   const {
+    roomCode, setRoomCode, roomLoading, joined,
     queue, addToQueue, removeFromQueue,
-    currentVideo, setCurrentVideo,
-    moodPlaylists, user, party, onlineUsers, currentHostId,
+    currentVideo,
+    onlineUsers, currentHostId,
     roomLocked, toggleRoomLock, transferHost, kickUser,
-  } = useApp();
+  } = useRoom();
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -33,8 +36,14 @@ const ViewingScreen = () => {
   const [quality, setQuality] = useState("1080p");
   const [syncStatus, setSyncStatus] = useState("synced");
 
-  const partyCode = roomCode || party?.code;
-  const isHost = user?.id === currentHostId || (!currentHostId && user?.id === party?.hostId);
+  // Initialize room when component mounts with roomCode from params
+  useEffect(() => {
+    if (paramRoomCode && !roomCode) {
+      setRoomCode(paramRoomCode);
+    }
+  }, [paramRoomCode, roomCode, setRoomCode]);
+
+  const isHost = user?.id === currentHostId;
 
   const buildEmbedUrl = useCallback((url, playing, muted) => {
     if (!url) return "";
@@ -45,8 +54,8 @@ const ViewingScreen = () => {
 
   useEffect(() => {
     const sock = getSocket();
-    if (!sock || !partyCode) return;
-    const onVideoLoaded = (state) => { if (state?.url) { setCurrentVideo(state.url); setIsPlaying(state.isPlaying || false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); } };
+    if (!sock || !roomCode) return;
+    const onVideoLoaded = (state) => { if (state?.url) { setIsPlaying(state.isPlaying || false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); } };
     const onVideoPlayed = () => { setIsPlaying(true); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 1000); };
     const onVideoPaused = () => { setIsPlaying(false); setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 500); };
     const onVideoSeeked = () => { setSyncStatus("syncing"); setTimeout(() => setSyncStatus("synced"), 800); };
@@ -55,12 +64,12 @@ const ViewingScreen = () => {
     sock.on("video-paused", onVideoPaused);
     sock.on("video-seeked", onVideoSeeked);
     return () => { sock.off("video-loaded", onVideoLoaded); sock.off("video-played", onVideoPlayed); sock.off("video-paused", onVideoPaused); sock.off("video-seeked", onVideoSeeked); };
-  }, [partyCode, setCurrentVideo]);
+  }, [roomCode]);
 
   const emitVideoEvent = useCallback((event, data) => {
     const sock = getSocket();
-    if (sock?.connected && partyCode && isHost) sock.emit(event, { partyCode, ...data });
-  }, [partyCode, isHost]);
+    if (sock?.connected && roomCode && isHost) sock.emit(event, { partyCode: roomCode, ...data });
+  }, [roomCode, isHost]);
 
   const extractYouTubeId = (url) => {
     const match = url.match(/(?:youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]{11})/);
@@ -115,6 +124,31 @@ const ViewingScreen = () => {
 
   const iframeSrc = buildEmbedUrl(currentVideo, isPlaying, isMuted);
 
+  // Show loading state while joining room
+  if (roomLoading) {
+    return (
+      <div className="h-screen bg-[#0a0b1e] text-white flex flex-col items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+          <p className="text-lg font-semibold">Joining room...</p>
+          <p className="text-sm text-gray-400 mt-2">{roomCode || "Loading"}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error if not joined after loading
+  if (!joined && !roomLoading) {
+    return (
+      <div className="h-screen bg-[#0a0b1e] text-white flex flex-col items-center justify-center">
+        <div className="text-center">
+          <p className="text-lg font-semibold text-red-400 mb-4">Failed to join room</p>
+          <button onClick={() => navigate("/")} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg">Go Home</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen bg-[#0a0b1e] text-white flex flex-col overflow-hidden">
       <NotificationToast />
@@ -136,14 +170,14 @@ const ViewingScreen = () => {
 
         <div className={`flex items-center gap-2 px-4 py-1.5 ${syncBgColors[syncStatus]} border rounded-full`}>
           <div className={`w-2 h-2 rounded-full ${syncDotColors[syncStatus]}`}></div>
-          <span className={`text-xs font-semibold ${syncColors[syncStatus]}`}>{syncLabels[syncStatus]}</span>
+          <span className={`text-xs font-semibold ${syncColors[syncStatus]}`}>{roomLoading ? "Joining..." : syncLabels[syncStatus]}</span>
         </div>
 
         <div className="flex items-center gap-4">
-          {partyCode && (
+          {roomCode && (
             <div className="flex items-center gap-1 px-3 py-1 bg-[#13142e] border border-[#252648] rounded-lg">
               <span className="text-xs text-gray-400">Room:</span>
-              <span className="text-xs font-bold text-indigo-400 font-mono">{partyCode}</span>
+              <span className="text-xs font-bold text-indigo-400 font-mono">{roomCode}</span>
             </div>
           )}
           {isHost && (
@@ -194,7 +228,7 @@ const ViewingScreen = () => {
                 {!isHost && <span className="text-xs text-gray-500 italic">Host controls playback</span>}
               </div>
               <div className="flex items-center gap-4">
-                <button onClick={() => navigate(partyCode ? `/watch/${partyCode}/chat` : "/watch/chat")}
+                <button onClick={() => navigate(roomCode ? `/watch/${roomCode}/chat` : "/watch/chat")}
                   className="text-gray-400 hover:text-white transition-colors" title="Open Chat">
                   <MessageSquare className="h-5 w-5" />
                 </button>

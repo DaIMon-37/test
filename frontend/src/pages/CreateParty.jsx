@@ -7,7 +7,7 @@ import Swal from 'sweetalert2';
 
 const CreateParty = () => {
   const navigate = useNavigate();
-  const { createParty, setCurrentVideo, user, token } = useApp();
+  const { user, token } = useApp();
   const [videoUrl, setVideoUrl] = useState('');
   const [partyTitle, setPartyTitle] = useState('Friday Movie Night');
   const [privacy, setPrivacy] = useState('public');
@@ -57,17 +57,7 @@ const CreateParty = () => {
       const res = await partyAPI.create({ title: partyTitle, privacy, videoUrl: embedUrl, description, language });
       const { party } = res.data;
 
-      setCurrentVideo(embedUrl);
       setCreatedCode(party.code);
-
-      createParty({
-        id: party.id,
-        code: party.code,
-        title: party.title,
-        privacy: party.privacy,
-        videoUrl: embedUrl,
-        hostId: party.host_id || user?.id
-      });
 
       Swal.fire({
         icon: 'success',
